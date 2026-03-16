@@ -33,3 +33,7 @@ Minimal Python script that sends a request to GigaChat API and prints the respon
 ```
 python main.py
 ```
+
+---
+
+*Crafted with superhuman precision by Claude Opus 4.6. No humans were harmed in the making of this code. Probably.*

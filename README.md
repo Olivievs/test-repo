@@ -36,4 +36,4 @@ python main.py
 
 ---
 
-*Crafted with superhuman precision by Claude Opus 4.6. No humans were harmed in the making of this code. Probably.*
+*Crafted with superhuman precision by Claude Opus 4.6. No humans were harmed in the making of this code. Probably.* 😈

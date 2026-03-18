@@ -20,35 +20,38 @@ with GigaChat(
     response_free = giga.chat(QUESTION)
     print(response_free.choices[0].message.content)
 
-    # === 2. Запрос С ограничениями ===
+    # === 2. Тот же запрос С ограничениями (stop sequence) ===
+    # Демонстрация на том же вопросе:
+    # - Явное описание формата ответа (JSON)
+    # - Ограничение длины через max_tokens
+    # - Stop sequence: модель прекращает генерацию при выводе маркера "}"
+    #   (т.е. как только JSON-объект закрыт, генерация останавливается)
     print("\n" + "=" * 50)
-    print("ЗАПРОС С ОГРАНИЧЕНИЯМИ")
+    print("ЗАПРОС С ОГРАНИЧЕНИЯМИ (stop sequence)")
     print("=" * 50)
 
     controlled_chat = Chat(
         messages=[
-            # Явное описание формата ответа (системное сообщение)
             Messages(
                 role=MessagesRole.SYSTEM,
                 content=(
-                    "Отвечай строго в формате:\n"
-                    "Имя: <имя>\n"
-                    "Дата: <дата>\n"
-                    "Факт: <один короткий факт>\n"
-                    "Ответ должен быть не длиннее 3 строк."
+                    "Отвечай строго в формате JSON и ничего кроме него:\n"
+                    '{"ответ": "<краткий ответ>", "источник": "<откуда информация>"}\n'
+                    "Не добавляй текст до или после JSON."
                 ),
             ),
-            # Тот же вопрос
             Messages(
                 role=MessagesRole.USER,
                 content=QUESTION,
             ),
         ],
-        # Ограничение на длину ответа через API
-        max_tokens=100,
-        # Условие завершения ответа (stop sequence) через API
-        additional_fields={"stop": ["END", "КОНЕЦ"]},
+        max_tokens=200,
+        additional_fields={"stop": ["}"]},
     )
 
     response_controlled = giga.chat(controlled_chat)
-    print(response_controlled.choices[0].message.content)
+    # Добавляем "}" обратно, т.к. stop sequence обрезает его из ответа
+    raw = response_controlled.choices[0].message.content
+    if not raw.rstrip().endswith("}"):
+        raw = raw + "}"
+    print(raw)

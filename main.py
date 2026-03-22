@@ -5,16 +5,18 @@ from gigachat.models import Chat, Messages, MessagesRole
 
 load_dotenv()
 
-TASK = (
-    "В комнате за закрытой дверью находятся 3 лампочки. "
-    "Перед дверью — 3 выключателя, каждый управляет одной лампочкой. "
-    "Зайти в комнату можно только один раз. "
-    "Как определить, какой выключатель к какой лампочке относится?"
-)
+TASK = "Назови 5 необычных применений канцелярской скрепки."
+
+TEMPERATURES = [0, 0.7, 1.2]
+RUNS_PER_TEMP = 3
 
 
-def send(giga, messages, max_tokens=500):
-    chat = Chat(messages=messages, max_tokens=max_tokens)
+def send(giga, messages, temperature, max_tokens=300):
+    chat = Chat(
+        messages=messages,
+        max_tokens=max_tokens,
+        temperature=temperature,
+    )
     return giga.chat(chat).choices[0].message.content
 
 
@@ -26,108 +28,59 @@ with GigaChat(
     print("ЗАДАЧА:")
     print(TASK)
 
-    # === 1. Прямой ответ без инструкций ===
-    print("\n" + "=" * 60)
-    print("СПОСОБ 1: Прямой ответ без инструкций")
-    print("=" * 60)
+    answers = {}
 
-    answer_1 = send(giga, [
-        Messages(role=MessagesRole.USER, content=TASK),
-    ])
-    print(answer_1)
+    for temp in TEMPERATURES:
+        print(f"\n{'=' * 60}")
+        print(f"ТЕМПЕРАТУРА: {temp}")
+        print("=" * 60)
 
-    # === 2. Пошаговое решение (Chain of Thought) ===
-    print("\n" + "=" * 60)
-    print("СПОСОБ 2: Решай пошагово (Chain of Thought)")
-    print("=" * 60)
+        runs = []
+        for i in range(1, RUNS_PER_TEMP + 1):
+            answer = send(
+                giga,
+                [Messages(role=MessagesRole.USER, content=TASK)],
+                temperature=temp,
+            )
+            runs.append(answer)
+            print(f"\n--- Запуск {i} ---")
+            print(answer)
 
-    answer_2 = send(giga, [
-        Messages(
-            role=MessagesRole.SYSTEM,
-            content="Решай задачу пошагово. Нумеруй каждый шаг. В конце напиши итоговый ответ.",
-        ),
-        Messages(role=MessagesRole.USER, content=TASK),
-    ])
-    print(answer_2)
-
-    # === 3. Модель сама составляет промпт, затем решает по нему ===
-    print("\n" + "=" * 60)
-    print("СПОСОБ 3: Модель сначала составляет промпт, затем решает")
-    print("=" * 60)
-
-    # Шаг 3а: просим модель составить промпт
-    generated_prompt = send(giga, [
-        Messages(
-            role=MessagesRole.SYSTEM,
-            content=(
-                "Ты — эксперт по промпт-инжинирингу. "
-                "Составь оптимальный промпт для решения задачи, которую даст пользователь. "
-                "Выведи только текст промпта и ничего больше."
-            ),
-        ),
-        Messages(role=MessagesRole.USER, content=TASK),
-    ])
-    print("Сгенерированный промпт:")
-    print(generated_prompt)
-    print("-" * 40)
-
-    # Шаг 3б: решаем задачу по сгенерированному промпту
-    answer_3 = send(giga, [
-        Messages(role=MessagesRole.SYSTEM, content=generated_prompt),
-        Messages(role=MessagesRole.USER, content=TASK),
-    ])
-    print("Ответ по сгенерированному промпту:")
-    print(answer_3)
-
-    # === 4. Группа экспертов ===
-    print("\n" + "=" * 60)
-    print("СПОСОБ 4: Группа экспертов (аналитик, инженер, критик)")
-    print("=" * 60)
-
-    experts = {
-        "Аналитик": (
-            "Ты — аналитик. Разбери задачу: выдели ключевые ограничения, "
-            "входные данные и цель. Предложи логическое решение."
-        ),
-        "Инженер": (
-            "Ты — инженер-практик. Предложи конкретный алгоритм действий "
-            "для решения задачи. Опиши чёткую последовательность шагов."
-        ),
-        "Критик": (
-            "Ты — критик. Найди слабые места и возможные ошибки в типичных "
-            "решениях этой задачи. Предложи улучшение."
-        ),
-    }
-
-    expert_answers = {}
-    for role_name, system_prompt in experts.items():
-        answer = send(giga, [
-            Messages(role=MessagesRole.SYSTEM, content=system_prompt),
-            Messages(role=MessagesRole.USER, content=TASK),
-        ])
-        expert_answers[role_name] = answer
-        print(f"\n--- {role_name} ---")
-        print(answer)
+        answers[temp] = runs
 
     # === Сравнение результатов ===
-    print("\n" + "=" * 60)
+    print(f"\n{'=' * 60}")
     print("СРАВНЕНИЕ РЕЗУЛЬТАТОВ")
     print("=" * 60)
 
+    comparison_parts = []
+    for temp in TEMPERATURES:
+        part = f"Температура {temp}:\n"
+        for i, run in enumerate(answers[temp], 1):
+            part += f"  Запуск {i}: {run}\n"
+        comparison_parts.append(part)
+
     comparison_prompt = (
-        "Ты — судья. Перед тобой 4 решения одной логической задачи. "
-        "Сравни их: отличаются ли ответы, какой способ дал наиболее точный "
-        "и полный результат. Выдай краткий вердикт.\n\n"
-        f"Задача: {TASK}\n\n"
-        f"Решение 1 (прямой ответ):\n{answer_1}\n\n"
-        f"Решение 2 (пошагово):\n{answer_2}\n\n"
-        f"Решение 3 (по сгенерированному промпту):\n{answer_3}\n\n"
-        f"Решение 4а (аналитик):\n{expert_answers['Аналитик']}\n"
-        f"Решение 4б (инженер):\n{expert_answers['Инженер']}\n"
-        f"Решение 4в (критик):\n{expert_answers['Критик']}\n"
+        "Ты — эксперт по настройке языковых моделей. "
+        "Перед тобой результаты одного и того же запроса, выполненного "
+        "с разными значениями temperature (0, 0.7, 1.2), "
+        f"по {RUNS_PER_TEMP} запуска на каждую.\n\n"
+        f"Запрос: {TASK}\n\n"
+        + "\n".join(comparison_parts)
+        + "\n"
+        "Проанализируй результаты по трём критериям:\n"
+        "1. Точность — насколько предложенные применения реалистичны и осмысленны\n"
+        "2. Креативность — насколько необычны и оригинальны идеи\n"
+        "3. Разнообразие — насколько отличаются ответы между запусками "
+        "при одной и той же температуре (повторяются ли идеи дословно или каждый раз новые)\n\n"
+        "Затем сформулируй выводы: для каких задач лучше подходит каждая "
+        "настройка температуры. Ответ структурируй по разделам."
     )
 
-    comparison = send(giga, [
-        Messages(role=MessagesRole.USER, content=comparison_prompt),
-    ], max_tokens=700)
+    comparison = send(
+        giga,
+        [Messages(role=MessagesRole.USER, content=comparison_prompt)],
+        temperature=0,
+        max_tokens=1000,
+    )
     print(comparison)
